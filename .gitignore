@@ -1,0 +1,14 @@
+# Build-Artefakte
+build/
+.pio/
+*.uf2
+*.elf
+*.bin
+*.hex
+*.o
+tests/test_parking_logic
+
+# Editor & OS
+.vscode/
+.DS_Store
+*~

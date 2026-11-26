@@ -1,0 +1,176 @@
+// Parksystem - Pico 2 (Schranken & Kamera-Simulation)
+// Gian G (D24a)
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <HTTPClient.h>
+#include <Servo.h>
+
+// WLAN Daten (muss 2.4 GHz sein)
+const char* ssid = "DEIN_WLAN_NAME";
+const char* password = "DEIN_WLAN_PASSWORT";
+
+// IP-Adresse von Pico 1 (Kasse) hier eintragen
+const char* kasseIp = "192.168.4.10";
+
+// Servo Pins (SG90: rot -> VBUS, braun -> GND, orange -> GPIO)
+const int PIN_EINFAHRT = 8;
+const int PIN_AUSFAHRT = 9;
+
+WebServer server(80);
+Servo schrankeEinfahrt;
+Servo schrankeAusfahrt;
+
+// Kennzeichen bereinigen
+String bereinigeKennzeichen(String text) {
+  text.trim();
+  text.toUpperCase();
+  return text;
+}
+
+// Einfache Pruefung: 2 Buchstaben + Leerzeichen + 1-6 Ziffern (z.B. LU 123456)
+bool istGueltigesKennzeichen(String k) {
+  k = bereinigeKennzeichen(k);
+  if (k.length() < 4 || k.length() > 9) return false;
+  if (!isAlpha(k[0]) || !isAlpha(k[1])) return false;
+  if (k[2] != ' ') return false;
+
+  for (unsigned int i = 3; i < k.length(); i++) {
+    if (!isDigit(k[i])) return false;
+  }
+  return true;
+}
+
+// Schranke kurz oeffnen und nach 3 Sekunden wieder schliessen
+void oeffneSchranke(Servo &servo) {
+  servo.write(90);
+  delay(3000);
+  servo.write(0);
+}
+
+// Sendet das Kennzeichen per HTTP POST an Pico 1 (Kasse)
+int sendeAnKasse(String pfad, String plate, String &antwortText) {
+  WiFiClient client;
+  HTTPClient http;
+
+  String url = "http://" + String(kasseIp) + pfad;
+  http.setTimeout(3000);
+  http.begin(client, url);
+  http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+
+  // Leerzeichen fuer URL ersetzen
+  String encodedPlate = plate;
+  encodedPlate.replace(" ", "%20");
+
+  int code = http.POST("plate=" + encodedPlate);
+  if (code > 0) {
+    antwortText = http.getString();
+  } else {
+    antwortText = "Keine Verbindung zur Kasse (Pico 1)";
+  }
+  http.end();
+  return code;
+}
+
+// Weboberflaeche fuer Kamera-Simulation anzeigen
+void zeigeSeite(String meldung = "", bool fehler = false) {
+  String html = "<!DOCTYPE html><html lang='de'><head><meta charset='UTF-8'>";
+  html += "<title>Kamera-Simulation</title>";
+  html += "<style>body{font-family:Arial,sans-serif;max-width:600px;margin:30px auto;padding:0 15px;}";
+  html += "input,button{padding:8px;font-size:15px;} .box{background:#f4f4f4;padding:12px;margin:15px 0;}</style>";
+  html += "</head><body>";
+
+  html += "<h1>Parkhaus Kamera-Simulation (Pico 2)</h1>";
+
+  if (meldung != "") {
+    String farbe = fehler ? "red" : "green";
+    html += "<div class='box' style='color:" + farbe + ";'><b>" + meldung + "</b></div>";
+  }
+
+  // Einfahrt
+  html += "<div class='box'><h3>Einfahrt</h3>";
+  html += "<form method='POST' action='/einfahrt'>";
+  html += "<input type='text' name='plate' placeholder='z.B. LU 123456'> ";
+  html += "<button type='submit'>Einfahren</button>";
+  html += "</form></div>";
+
+  // Ausfahrt
+  html += "<div class='box'><h3>Ausfahrt</h3>";
+  html += "<form method='POST' action='/ausfahrt'>";
+  html += "<input type='text' name='plate' placeholder='z.B. LU 123456'> ";
+  html += "<button type='submit'>Ausfahren</button>";
+  html += "</form></div>";
+
+  html += "</body></html>";
+  server.send(200, "text/html", html);
+}
+
+void handleStartseite() {
+  zeigeSeite();
+}
+
+void handleEinfahrt() {
+  String plate = server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
+
+  if (!istGueltigesKennzeichen(plate)) {
+    zeigeSeite("Ungueltiges Kennzeichen! Einfahrtsschranke bleibt zu.", true);
+    return;
+  }
+
+  String antwort;
+  int code = sendeAnKasse("/api/einfahrt", plate, antwort);
+
+  if (code == 200) {
+    zeigeSeite("Einfahrt OK (" + plate + "). Schranke oeffnet!", false);
+    oeffneSchranke(schrankeEinfahrt);
+  } else {
+    zeigeSeite("Einfahrt abgelehnt: " + antwort, true);
+  }
+}
+
+void handleAusfahrt() {
+  String plate = server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
+
+  if (!istGueltigesKennzeichen(plate)) {
+    zeigeSeite("Ungueltiges Kennzeichen! Ausfahrtsschranke bleibt zu.", true);
+    return;
+  }
+
+  String antwort;
+  int code = sendeAnKasse("/api/ausfahrt", plate, antwort);
+
+  if (code == 200) {
+    zeigeSeite("Bezahlung bestaetigt (" + plate + "). Ausfahrtsschranke oeffnet!", false);
+    oeffneSchranke(schrankeAusfahrt);
+  } else {
+    zeigeSeite("Ausfahrt verweigert: " + antwort, true);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  // Servos anschliessen und schliessen
+  schrankeEinfahrt.attach(PIN_EINFAHRT);
+  schrankeAusfahrt.attach(PIN_AUSFAHRT);
+  schrankeEinfahrt.write(0);
+  schrankeAusfahrt.write(0);
+
+  WiFi.begin(ssid, password);
+  Serial.print("Verbinde mit WLAN");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println("\nVerbunden! IP von Pico 2 (Schranken): " + WiFi.localIP().toString());
+
+  server.on("/", HTTP_GET, handleStartseite);
+  server.on("/einfahrt", HTTP_POST, handleEinfahrt);
+  server.on("/ausfahrt", HTTP_POST, handleAusfahrt);
+
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+}
