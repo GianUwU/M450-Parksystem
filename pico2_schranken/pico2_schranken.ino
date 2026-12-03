@@ -20,6 +20,10 @@ IPAddress subnet(255, 255, 255, 0);
 const int PIN_EINFAHRT = 8;
 const int PIN_AUSFAHRT = 9;
 
+// Winkel fuer Schranke (je nach Montage des Servo-Arms)
+const int WINKEL_ZU = 90;
+const int WINKEL_AUF = 0;
+
 WebServer server(80);
 Servo schrankeEinfahrt;
 Servo schrankeAusfahrt;
@@ -50,9 +54,9 @@ bool istGueltigesKennzeichen(String k) {
 
 // Schranke kurz oeffnen und nach 3 Sekunden wieder schliessen
 void oeffneSchranke(Servo &servo) {
-  servo.write(90);
+  servo.write(WINKEL_AUF);
   delay(3000);
-  servo.write(0);
+  servo.write(WINKEL_ZU);
 }
 
 // Sendet das Kennzeichen per HTTP POST an Pico 1 (Kasse)
@@ -166,8 +170,8 @@ void setup() {
   // schliessen
   schrankeEinfahrt.attach(PIN_EINFAHRT, 500, 2400);
   schrankeAusfahrt.attach(PIN_AUSFAHRT, 500, 2400);
-  schrankeEinfahrt.write(0);
-  schrankeAusfahrt.write(0);
+  schrankeEinfahrt.write(WINKEL_ZU);
+  schrankeAusfahrt.write(WINKEL_ZU);
 
   WiFi.mode(WIFI_STA);
   WiFi.config(localIp, gateway, gateway, subnet);
