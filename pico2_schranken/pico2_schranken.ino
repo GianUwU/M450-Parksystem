@@ -6,12 +6,15 @@
 #include <HTTPClient.h>
 #include <Servo.h>
 
-// WLAN Daten (muss 2.4 GHz sein)
-const char* ssid = "DEIN_WLAN_NAME";
-const char* password = "DEIN_WLAN_PASSWORT";
+// Verbindet sich mit dem eigenen WLAN von Pico 1
+const char* ssid = "Parkhaus-WLAN";
+const char* password = "12345678";
 
-// IP-Adresse von Pico 1 (Kasse) hier eintragen
-const char* kasseIp = "192.168.4.10";
+// Feste IP von Pico 1 (Kasse) und eigene feste IP fuer Pico 2
+const char* kasseIp = "192.168.42.1";
+IPAddress localIp(192, 168, 42, 2);
+IPAddress gateway(192, 168, 42, 1);
+IPAddress subnet(255, 255, 255, 0);
 
 // Servo Pins (SG90: rot -> VBUS, braun -> GND, orange -> GPIO)
 const int PIN_EINFAHRT = 8;
@@ -58,7 +61,6 @@ int sendeAnKasse(String pfad, String plate, String &antwortText) {
   http.begin(client, url);
   http.addHeader("Content-Type", "application/x-www-form-urlencoded");
 
-  // Leerzeichen fuer URL ersetzen
   String encodedPlate = plate;
   encodedPlate.replace(" ", "%20");
 
@@ -113,7 +115,7 @@ void handleEinfahrt() {
   String plate = server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
 
   if (!istGueltigesKennzeichen(plate)) {
-    zeigeSeite("Ungueltiges Kennzeichen! Einfahrtsschranke bleibt zu.", true);
+    zeigeSeite("Ungültiges Kennzeichen! Einfahrtsschranke bleibt zu.", true);
     return;
   }
 
@@ -121,7 +123,7 @@ void handleEinfahrt() {
   int code = sendeAnKasse("/api/einfahrt", plate, antwort);
 
   if (code == 200) {
-    zeigeSeite("Einfahrt OK (" + plate + "). Schranke oeffnet!", false);
+    zeigeSeite("Einfahrt OK (" + plate + "). Schranke öffnet!", false);
     oeffneSchranke(schrankeEinfahrt);
   } else {
     zeigeSeite("Einfahrt abgelehnt: " + antwort, true);
@@ -132,7 +134,7 @@ void handleAusfahrt() {
   String plate = server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
 
   if (!istGueltigesKennzeichen(plate)) {
-    zeigeSeite("Ungueltiges Kennzeichen! Ausfahrtsschranke bleibt zu.", true);
+    zeigeSeite("Ungültiges Kennzeichen! Ausfahrtsschranke bleibt zu.", true);
     return;
   }
 
@@ -140,7 +142,7 @@ void handleAusfahrt() {
   int code = sendeAnKasse("/api/ausfahrt", plate, antwort);
 
   if (code == 200) {
-    zeigeSeite("Bezahlung bestaetigt (" + plate + "). Ausfahrtsschranke oeffnet!", false);
+    zeigeSeite("Bezahlung bestätigt (" + plate + "). Ausfahrtsschranke öffnet!", false);
     oeffneSchranke(schrankeAusfahrt);
   } else {
     zeigeSeite("Ausfahrt verweigert: " + antwort, true);
@@ -149,6 +151,8 @@ void handleAusfahrt() {
 
 void setup() {
   Serial.begin(115200);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
 
   // Servos anschliessen und schliessen
   schrankeEinfahrt.attach(PIN_EINFAHRT);
@@ -156,13 +160,15 @@ void setup() {
   schrankeEinfahrt.write(0);
   schrankeAusfahrt.write(0);
 
+  WiFi.config(localIp, gateway, subnet);
   WiFi.begin(ssid, password);
-  Serial.print("Verbinde mit WLAN");
+  Serial.print("Verbinde mit Parkhaus-WLAN");
   while (WiFi.status() != WL_CONNECTED) {
     delay(500);
     Serial.print(".");
   }
-  Serial.println("\nVerbunden! IP von Pico 2 (Schranken): " + WiFi.localIP().toString());
+  digitalWrite(LED_BUILTIN, HIGH);
+  Serial.println("\nVerbunden! Kamera-Simulation (Pico 2): http://" + WiFi.localIP().toString());
 
   server.on("/", HTTP_GET, handleStartseite);
   server.on("/einfahrt", HTTP_POST, handleEinfahrt);

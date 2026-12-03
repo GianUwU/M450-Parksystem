@@ -4,9 +4,12 @@
 #include <WiFi.h>
 #include <WebServer.h>
 
-// WLAN Daten (muss 2.4 GHz sein)
-const char* ssid = "DEIN_WLAN_NAME";
-const char* password = "DEIN_WLAN_PASSWORT";
+// Eigenes WLAN von Pico 1 (Access Point)
+const char* ssid = "Parkhaus-WLAN";
+const char* password = "12345678";
+
+IPAddress apIp(192, 168, 42, 1);
+IPAddress apSubnet(255, 255, 255, 0);
 
 // Preis pro angefangene Minute in Franken
 const int PREIS_PRO_MINUTE = 1;
@@ -78,10 +81,10 @@ void zeigeKasse(String meldung = "", String gesuchtesKennzeichen = "") {
   }
 
   // Formular zum Abfragen
-  html += "<h3>Parkgebuehr abfragen</h3>";
+  html += "<h3>Parkgebühr abfragen</h3>";
   html += "<form method='GET' action='/'>";
   html += "<input type='text' name='plate' placeholder='z.B. LU 123456' value='" + gesuchtesKennzeichen + "'> ";
-  html += "<button type='submit'>Gebuehr berechnen</button>";
+  html += "<button type='submit'>Gebühr berechnen</button>";
   html += "</form>";
 
   // Falls ein Kennzeichen gesucht wurde
@@ -96,10 +99,10 @@ void zeigeKasse(String meldung = "", String gesuchtesKennzeichen = "") {
       html += "<div class='box'>";
       html += "<p><b>Kennzeichen:</b> " + autos[idx].kennzeichen + "</p>";
       html += "<p><b>Parkdauer:</b> " + String(sekunden / 60) + " Min. " + String(sekunden % 60) + " Sek.</p>";
-      html += "<p><b>Offene Gebuehr:</b> CHF " + String(gebuehr) + ".00</p>";
+      html += "<p><b>Offene Gebühr:</b> CHF " + String(gebuehr) + ".00</p>";
 
       if (autos[idx].bezahlt) {
-        html += "<p style='color:green;'><b>Status: Bezahlt (Ausfahrt moeglich)</b></p>";
+        html += "<p style='color:green;'><b>Status: Bezahlt (Ausfahrt möglich)</b></p>";
       } else {
         html += "<p style='color:red;'><b>Status: Noch nicht bezahlt</b></p>";
         html += "<form method='POST' action='/bezahlen'>";
@@ -113,7 +116,7 @@ void zeigeKasse(String meldung = "", String gesuchtesKennzeichen = "") {
 
   // Tabelle aller aktuell geparkten Autos
   html += "<h3>Aktuell im Parkhaus</h3>";
-  html += "<table><tr><th>Kennzeichen</th><th>Dauer (Sek.)</th><th>Gebuehr</th><th>Status</th></tr>";
+  html += "<table><tr><th>Kennzeichen</th><th>Dauer (Sek.)</th><th>Gebühr</th><th>Status</th></tr>";
   for (int i = 0; i < MAX_AUTOS; i++) {
     if (autos[i].aktiv) {
       unsigned long sek = (millis() - autos[i].einfahrtszeit) / 1000;
@@ -149,7 +152,7 @@ void handleBezahlen() {
 
   autos[idx].bezahlt = true;
   Serial.println("Bezahlt: " + plate);
-  zeigeKasse("Bezahlung erfolgreich! Sie koennen jetzt ausfahren.", plate);
+  zeigeKasse("Bezahlung erfolgreich! Sie können jetzt ausfahren.", plate);
 }
 
 // Wird von Pico 2 aufgerufen, wenn ein Auto einfaehrt
@@ -157,7 +160,7 @@ void handleApiEinfahrt() {
   String plate = server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
 
   if (!istGueltigesKennzeichen(plate)) {
-    server.send(400, "text/plain", "Ungueltiges Kennzeichen");
+    server.send(400, "text/plain", "Ungültiges Kennzeichen");
     return;
   }
   if (findeAuto(plate) != -1) {
@@ -165,7 +168,6 @@ void handleApiEinfahrt() {
     return;
   }
 
-  // Freien Platz im Array suchen
   for (int i = 0; i < MAX_AUTOS; i++) {
     if (!autos[i].aktiv) {
       autos[i].kennzeichen = plate;
@@ -191,11 +193,10 @@ void handleApiAusfahrt() {
     return;
   }
   if (!autos[idx].bezahlt) {
-    server.send(402, "text/plain", "Parkgebuehr noch nicht bezahlt");
+    server.send(402, "text/plain", "Parkgebühr noch nicht bezahlt");
     return;
   }
 
-  // Auto austragen, weil es jetzt ausfaehrt
   autos[idx].aktiv = false;
   Serial.println("Ausfahrt erlaubt: " + plate);
   server.send(200, "text/plain", "OK");
@@ -203,14 +204,15 @@ void handleApiAusfahrt() {
 
 void setup() {
   Serial.begin(115200);
+  pinMode(LED_BUILTIN, OUTPUT);
 
-  WiFi.begin(ssid, password);
-  Serial.print("Verbinde mit WLAN");
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-  }
-  Serial.println("\nVerbunden! IP von Pico 1 (Kasse): " + WiFi.localIP().toString());
+  WiFi.softAPConfig(apIp, apIp, apSubnet);
+  WiFi.softAP(ssid, password);
+  digitalWrite(LED_BUILTIN, HIGH);
+
+  Serial.println("\nAccess Point gestartet!");
+  Serial.println("WLAN: " + String(ssid) + " | Passwort: " + String(password));
+  Serial.println("Kasse (Pico 1): http://" + WiFi.softAPIP().toString());
 
   server.on("/", HTTP_GET, handleStartseite);
   server.on("/bezahlen", HTTP_POST, handleBezahlen);
