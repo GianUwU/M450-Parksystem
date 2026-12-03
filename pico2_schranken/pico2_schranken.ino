@@ -154,9 +154,9 @@ void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, LOW);
 
-  // Servos anschliessen und schliessen
-  schrankeEinfahrt.attach(PIN_EINFAHRT);
-  schrankeAusfahrt.attach(PIN_AUSFAHRT);
+  // Servos anschliessen (500-2400 us fuer vollen SG90-Winkelbereich) und schliessen
+  schrankeEinfahrt.attach(PIN_EINFAHRT, 500, 2400);
+  schrankeAusfahrt.attach(PIN_AUSFAHRT, 500, 2400);
   schrankeEinfahrt.write(0);
   schrankeAusfahrt.write(0);
 
