@@ -1,17 +1,17 @@
 // Parksystem - Pico 2 (Schranken & Kamera-Simulation)
 // Gian G (D24a)
 
-#include <WiFi.h>
-#include <WebServer.h>
 #include <HTTPClient.h>
 #include <Servo.h>
+#include <WebServer.h>
+#include <WiFi.h>
 
 // Verbindet sich mit dem eigenen WLAN von Pico 1
-const char* ssid = "Parkhaus-WLAN";
-const char* password = "12345678";
+const char *ssid = "Parkhaus-WLAN";
+const char *password = "12345678";
 
 // Feste IP von Pico 1 (Kasse) und eigene feste IP fuer Pico 2
-const char* kasseIp = "192.168.42.1";
+const char *kasseIp = "192.168.42.1";
 IPAddress localIp(192, 168, 42, 2);
 IPAddress gateway(192, 168, 42, 1);
 IPAddress subnet(255, 255, 255, 0);
@@ -34,12 +34,16 @@ String bereinigeKennzeichen(String text) {
 // Einfache Pruefung: 2 Buchstaben + Leerzeichen + 1-6 Ziffern (z.B. LU 123456)
 bool istGueltigesKennzeichen(String k) {
   k = bereinigeKennzeichen(k);
-  if (k.length() < 4 || k.length() > 9) return false;
-  if (!isAlpha(k[0]) || !isAlpha(k[1])) return false;
-  if (k[2] != ' ') return false;
+  if (k.length() < 4 || k.length() > 9)
+    return false;
+  if (!isAlpha(k[0]) || !isAlpha(k[1]))
+    return false;
+  if (k[2] != ' ')
+    return false;
 
   for (unsigned int i = 3; i < k.length(); i++) {
-    if (!isDigit(k[i])) return false;
+    if (!isDigit(k[i]))
+      return false;
   }
   return true;
 }
@@ -78,15 +82,18 @@ int sendeAnKasse(String pfad, String plate, String &antwortText) {
 void zeigeSeite(String meldung = "", bool fehler = false) {
   String html = "<!DOCTYPE html><html lang='de'><head><meta charset='UTF-8'>";
   html += "<title>Kamera-Simulation</title>";
-  html += "<style>body{font-family:Arial,sans-serif;max-width:600px;margin:30px auto;padding:0 15px;}";
-  html += "input,button{padding:8px;font-size:15px;} .box{background:#f4f4f4;padding:12px;margin:15px 0;}</style>";
+  html += "<style>body{font-family:Arial,sans-serif;max-width:600px;margin:"
+          "30px auto;padding:0 15px;}";
+  html += "input,button{padding:8px;font-size:15px;} "
+          ".box{background:#f4f4f4;padding:12px;margin:15px 0;}</style>";
   html += "</head><body>";
 
   html += "<h1>Parkhaus Kamera-Simulation (Pico 2)</h1>";
 
   if (meldung != "") {
     String farbe = fehler ? "red" : "green";
-    html += "<div class='box' style='color:" + farbe + ";'><b>" + meldung + "</b></div>";
+    html += "<div class='box' style='color:" + farbe + ";'><b>" + meldung +
+            "</b></div>";
   }
 
   // Einfahrt
@@ -107,12 +114,11 @@ void zeigeSeite(String meldung = "", bool fehler = false) {
   server.send(200, "text/html", html);
 }
 
-void handleStartseite() {
-  zeigeSeite();
-}
+void handleStartseite() { zeigeSeite(); }
 
 void handleEinfahrt() {
-  String plate = server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
+  String plate =
+      server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
 
   if (!istGueltigesKennzeichen(plate)) {
     zeigeSeite("Ungültiges Kennzeichen! Einfahrtsschranke bleibt zu.", true);
@@ -131,7 +137,8 @@ void handleEinfahrt() {
 }
 
 void handleAusfahrt() {
-  String plate = server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
+  String plate =
+      server.hasArg("plate") ? bereinigeKennzeichen(server.arg("plate")) : "";
 
   if (!istGueltigesKennzeichen(plate)) {
     zeigeSeite("Ungültiges Kennzeichen! Ausfahrtsschranke bleibt zu.", true);
@@ -142,7 +149,8 @@ void handleAusfahrt() {
   int code = sendeAnKasse("/api/ausfahrt", plate, antwort);
 
   if (code == 200) {
-    zeigeSeite("Bezahlung bestätigt (" + plate + "). Ausfahrtsschranke öffnet!", false);
+    zeigeSeite("Bezahlung bestätigt (" + plate + "). Ausfahrtsschranke öffnet!",
+               false);
     oeffneSchranke(schrankeAusfahrt);
   } else {
     zeigeSeite("Ausfahrt verweigert: " + antwort, true);
@@ -154,13 +162,15 @@ void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, LOW);
 
-  // Servos anschliessen (500-2400 us fuer vollen SG90-Winkelbereich) und schliessen
+  // Servos anschliessen (500-2400 us fuer vollen SG90-Winkelbereich) und
+  // schliessen
   schrankeEinfahrt.attach(PIN_EINFAHRT, 500, 2400);
   schrankeAusfahrt.attach(PIN_AUSFAHRT, 500, 2400);
   schrankeEinfahrt.write(0);
   schrankeAusfahrt.write(0);
 
-  WiFi.config(localIp, gateway, subnet);
+  WiFi.mode(WIFI_STA);
+  WiFi.config(localIp, gateway, gateway, subnet);
   WiFi.begin(ssid, password);
   Serial.print("Verbinde mit Parkhaus-WLAN");
   while (WiFi.status() != WL_CONNECTED) {
@@ -168,7 +178,8 @@ void setup() {
     Serial.print(".");
   }
   digitalWrite(LED_BUILTIN, HIGH);
-  Serial.println("\nVerbunden! Kamera-Simulation (Pico 2): http://" + WiFi.localIP().toString());
+  Serial.println("\nVerbunden! Kamera-Simulation (Pico 2): http://" +
+                 WiFi.localIP().toString());
 
   server.on("/", HTTP_GET, handleStartseite);
   server.on("/einfahrt", HTTP_POST, handleEinfahrt);
@@ -177,6 +188,4 @@ void setup() {
   server.begin();
 }
 
-void loop() {
-  server.handleClient();
-}
+void loop() { server.handleClient(); }
