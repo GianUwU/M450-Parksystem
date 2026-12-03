@@ -25,8 +25,7 @@ const int WINKEL_ZU = 90;
 const int WINKEL_AUF = 0;
 
 WebServer server(80);
-Servo schrankeEinfahrt;
-Servo schrankeAusfahrt;
+Servo schranke;
 
 // Kennzeichen bereinigen
 String bereinigeKennzeichen(String text) {
@@ -53,10 +52,13 @@ bool istGueltigesKennzeichen(String k) {
 }
 
 // Schranke kurz oeffnen und nach 3 Sekunden wieder schliessen
-void oeffneSchranke(Servo &servo) {
-  servo.write(WINKEL_AUF);
+void oeffneSchranke(int pin) {
+  schranke.attach(pin, 500, 2400);
+  schranke.write(WINKEL_AUF);
   delay(3000);
-  servo.write(WINKEL_ZU);
+  schranke.write(WINKEL_ZU);
+  delay(500);
+  schranke.detach();
 }
 
 // Sendet das Kennzeichen per HTTP POST an Pico 1 (Kasse)
@@ -134,7 +136,7 @@ void handleEinfahrt() {
 
   if (code == 200) {
     zeigeSeite("Einfahrt OK (" + plate + "). Schranke öffnet!", false);
-    oeffneSchranke(schrankeEinfahrt);
+    oeffneSchranke(PIN_EINFAHRT);
   } else {
     zeigeSeite("Einfahrt abgelehnt: " + antwort, true);
   }
@@ -155,7 +157,7 @@ void handleAusfahrt() {
   if (code == 200) {
     zeigeSeite("Bezahlung bestätigt (" + plate + "). Ausfahrtsschranke öffnet!",
                false);
-    oeffneSchranke(schrankeAusfahrt);
+    oeffneSchranke(PIN_AUSFAHRT);
   } else {
     zeigeSeite("Ausfahrt verweigert: " + antwort, true);
   }
@@ -165,13 +167,6 @@ void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
   digitalWrite(LED_BUILTIN, LOW);
-
-  // Servos anschliessen (500-2400 us fuer vollen SG90-Winkelbereich) und
-  // schliessen
-  schrankeEinfahrt.attach(PIN_EINFAHRT, 500, 2400);
-  schrankeAusfahrt.attach(PIN_AUSFAHRT, 500, 2400);
-  schrankeEinfahrt.write(WINKEL_ZU);
-  schrankeAusfahrt.write(WINKEL_ZU);
 
   WiFi.mode(WIFI_STA);
   WiFi.config(localIp, gateway, gateway, subnet);
@@ -184,6 +179,17 @@ void setup() {
   digitalWrite(LED_BUILTIN, HIGH);
   Serial.println("\nVerbunden! Kamera-Simulation (Pico 2): http://" +
                  WiFi.localIP().toString());
+
+  // Beide Schranken nach WLAN-Start einmal sicher schliessen
+  schranke.attach(PIN_EINFAHRT, 500, 2400);
+  schranke.write(WINKEL_ZU);
+  delay(400);
+  schranke.detach();
+
+  schranke.attach(PIN_AUSFAHRT, 500, 2400);
+  schranke.write(WINKEL_ZU);
+  delay(400);
+  schranke.detach();
 
   server.on("/", HTTP_GET, handleStartseite);
   server.on("/einfahrt", HTTP_POST, handleEinfahrt);
