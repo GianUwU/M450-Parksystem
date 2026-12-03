@@ -206,6 +206,7 @@ void setup() {
   Serial.begin(115200);
   pinMode(LED_BUILTIN, OUTPUT);
 
+  WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(apIp, apIp, apSubnet);
   WiFi.softAP(ssid, password);
   digitalWrite(LED_BUILTIN, HIGH);
